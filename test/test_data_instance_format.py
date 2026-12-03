@@ -1,5 +1,5 @@
 """
-Tests that build_instance() output matches the spytial-core v6.8.3 IJsonDataInstance format.
+Tests that build_instance() output matches the spytial-core v6.8.4 IJsonDataInstance format.
 
 See spytial-core/docs/JSON_DATA_INSTANCE.md for the canonical spec.
 """
