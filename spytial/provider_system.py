@@ -945,7 +945,7 @@ class CnDDataInstanceBuilder:
                 )
             elif atom_type == "tuple":
                 obj = self._reify_tuple(
-                    atom_id, relations_for_atom, reify_atom
+                    atom_id, relations_for_atom, reify_atom, reconstructed
                 )
             elif atom_type in ("set", "frozenset"):
                 obj = self._reify_set(
@@ -1134,14 +1134,14 @@ class CnDDataInstanceBuilder:
         result.extend(item[1] for item in indexed_items)
         return result
 
-    def _reify_tuple(self, atom_id: str, relations: Dict, reify_atom) -> tuple:
+    def _reify_tuple(
+        self, atom_id: str, relations: Dict, reify_atom, reconstructed: Dict[str, Any]
+    ) -> tuple:
         """Reconstruct a tuple from its relations.
 
         TupleRelationalizer emits one binary relation per index named
-        ``t0``, ``t1``, … No placeholder is registered for the immutable tuple.
-        A cycle through a mutable child can therefore reconstruct the tuple
-        twice and lose identity when traversal starts from the tuple.
-        Acyclic sharing resolves via memoization after construction.
+        ``t0``, ``t1``, … A recursive visit can complete the tuple while the
+        first visit is still resolving its items.
         """
         indexed_items = []
         for rel_name, target_ids in relations.items():
@@ -1153,6 +1153,8 @@ class CnDDataInstanceBuilder:
                 continue
             for target_id in target_ids:
                 indexed_items.append((index, reify_atom(target_id)))
+        if atom_id in reconstructed:
+            return reconstructed[atom_id]
         indexed_items.sort(key=lambda x: x[0])
         return tuple(item[1] for item in indexed_items)
 

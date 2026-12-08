@@ -73,9 +73,9 @@ source revision `c1a9239`.
 
 Mutable containers and generic objects register an empty object before
 processing their children. A back-reference then resolves to that object.
-Tuples and frozen sets are constructed after their children; they have no
-mutable placeholder. This distinction determines which cycles retain
-identity.
+Tuples and frozen sets are constructed after their children. A tuple
+reuses the instance already memoized if a recursive visit completed it
+while the first visit was resolving its items.
 
 Reification groups relations by **name**, even when separate stored records
 have different identifiers. Built-in dictionary and list reifiers retain
@@ -179,13 +179,11 @@ factories, slotted dataclasses, multiple inheritance, and cyclic class
 instances remain outside this generator. Existing fixed cases and boundary
 tests provide separate evidence for additional forms and known failures.
 
-## Known failures
+## Cycles through tuples
 
-### Cycles through immutable containers
-
-A tuple can participate in a cycle through a mutable object. If reconstruction
-starts from the tuple, the current reifier can create two tuples for its one
-atom:
+A tuple can participate in a cycle through a mutable object. The mutable
+object registers a placeholder, so the recursive visit can finish the tuple.
+The outer visit reuses that tuple and preserves the back-reference.
 
 ```python
 from spytial import CnDDataInstanceBuilder, reify
@@ -196,14 +194,19 @@ items.append(original)
 restored = reify(CnDDataInstanceBuilder().build_instance(original))
 
 assert original[0][0] is original
-assert restored[0][0] is not restored  # Current loss of sharing.
+assert restored[0][0] is restored
 ```
 
-Starting from the list in this example closes the cycle correctly because
-the list is registered first. A frozen set containing an object that refers
-back to the frozen set has the same root-dependent limitation. A custom
-reifier that descends before registering a placeholder can instead recurse
-until it fails.
+Starting from the list also closes the cycle because the list registers its
+placeholder first.
+
+## Known failures
+
+### Cycles through immutable containers
+
+A frozen set containing an object that refers back to it can be built twice
+when reconstruction starts from the frozen set. A custom reifier that
+descends before registering a placeholder can recurse until it fails.
 
 ### Primitive identity and type names
 
