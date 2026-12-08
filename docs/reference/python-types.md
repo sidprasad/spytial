@@ -141,7 +141,7 @@ These rows cover every category in hierarchy section 3.2.13.
 | Code object | A generic `code` atom and readable attribute values. | Included `co_*` attributes, and other visible attributes on the runtime. | **Proxy:** captured code attributes are not assembled into executable code. |
 | Frame object | A generic `frame` atom and readable attribute values. | Included `f_*` attributes, including links to code, namespaces, and other frames. | **Proxy:** execution position and stack state cannot be resumed. Traversal can expand far beyond the local value. |
 | Traceback object | A generic `traceback` atom and readable attribute values. | `tb_frame`, `tb_lasti`, `tb_lineno`, and `tb_next`. | **Proxy:** does not reconstruct a Python traceback. Frame traversal has the same limits as above. |
-| Slice object | A `slice` atom and atoms for its three parameters. | `start`, `stop`, and `step`. | **Proxy:** attributes survive, but it cannot be used as a Python slice. There is no slice reifier. |
+| Slice object | A `slice` atom and atoms for its three parameters. | `start`, `stop`, and `step`. | **Value:** constructs a slice from the recovered parameters. The parameters can be arbitrary Python values. |
 | Raw `staticmethod` wrapper | A generic `staticmethod` atom and any included user attributes. | Wrapped-function metadata is excluded because its names are dunders. | **Proxy:** does not restore the wrapper or callability. |
 | Raw `classmethod` wrapper | A generic `classmethod` atom and any included user attributes. | Wrapped-function metadata is excluded because its names are dunders. | **Proxy:** does not restore the descriptor or method binding. |
 

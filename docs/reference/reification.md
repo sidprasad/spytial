@@ -95,8 +95,9 @@ resolves, the reifier passes that scalar to `int.__new__` or `str.__new__`
 with the resolved class. A saved subclass atom without this relation uses
 the generic fallback. Built-in containers use `idx`, `kv`, `contains`, or
 the tuple-position relations.
-Ranges use `start`, `stop`, and `step`. These mechanisms do not require the
-original value to remain alive.
+Ranges and slices use `start`, `stop`, and `step`. The slice reifier accepts
+the recovered parameters directly, including `None`. These mechanisms do not
+require the original value to remain alive.
 
 Primitive labels are therefore part of the stored value, even though they
 also serve as display text. Changing an integer atom's label from `"7"` to

@@ -111,7 +111,6 @@ def test_callable_instance_recovers_behavior_and_type():
     "factory",
     [
         pytest.param(object, id="bare-object"),
-        pytest.param(lambda: slice(1, 8, 2), id="slice"),
         pytest.param(lambda: function.__code__, id="code"),
         pytest.param(lambda: CallableValue(7).method, id="bound-method"),
         pytest.param(lambda: CallableValue.class_method, id="bound-class-method"),
@@ -135,6 +134,33 @@ def test_unsupported_types_recover_exact_type(factory):
     finally:
         if isinstance(original, memoryview):
             original.release()
+
+
+@pytest.mark.parametrize(
+    "original", [slice(1, 8, 2), slice(None, None, -1), slice("a", (2, 3), 0)],
+)
+def test_slice_recovers_type_and_parameters(original):
+    restored = roundtrip(original)
+    assert type(restored) is slice
+    assert restored == original
+
+
+def test_slice_cycle_preserves_root_identity():
+    items = []
+    original = slice(items)
+    items.append(original)
+    restored = roundtrip(original)
+    assert restored.stop[0] is restored
+
+
+def test_user_class_named_slice_reifies_as_an_instance(monkeypatch):
+    cls = type("slice", (), {"__module__": __name__, "__qualname__": "CustomSlice"})
+    monkeypatch.setattr(sys.modules[__name__], "CustomSlice", cls, raising=False)
+    original = cls()
+    original.stop = 3
+    restored = roundtrip(original)
+    assert type(restored) is cls
+    assert restored.stop == 3
 
 
 @pytest.fixture

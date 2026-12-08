@@ -957,6 +957,10 @@ class CnDDataInstanceBuilder:
                 )
             elif atom_type == "range":
                 obj = self._reify_range(relations_for_atom, reify_atom)
+            elif atom_type == "slice" and atom.get("__module__") in (None, "builtins"):
+                obj = self._reify_slice(relations_for_atom, reify_atom)
+                # A mutable parameter may have closed a cycle through this slice.
+                obj = reconstructed.get(atom_id, obj)
             else:
                 obj = self._reify_generic_object(
                     atom, relations_for_atom, reify_atom, register
@@ -964,7 +968,7 @@ class CnDDataInstanceBuilder:
 
             # Register the final value. For reifiers that already registered a
             # mutable placeholder this is effectively a no-op (same object);
-            # for tuples and primitive-style reifiers it installs the result.
+            # for immutable values it installs the result.
             reconstructed[atom_id] = obj
             return obj
 
@@ -1199,6 +1203,14 @@ class CnDDataInstanceBuilder:
 
         step = part("step", 1)
         return range(part("start", 0), part("stop", 0), step if step != 0 else 1)
+
+    def _reify_slice(self, relations: Dict, reify_atom) -> slice:
+        """Build a slice from its three captured parameters."""
+        parts = []
+        for name in ("start", "stop", "step"):
+            targets = relations.get(name)
+            parts.append(reify_atom(targets[0]) if targets else None)
+        return slice(*parts)
 
     def _reify_scalar_value(self, tuples: List[List[str]], atom_map: Dict) -> Any:
         """Decode the built-in scalar at the other end of a value relation."""
