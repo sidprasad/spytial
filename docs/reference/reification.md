@@ -160,8 +160,8 @@ instance uses or overrides each default, and per-field `repr` settings.
 Fields can contain primitives, earlier generated instances, and acyclic
 lists, tuples, and dictionaries. Field-value containers have at most three
 entries and the recursive field-value strategy has an eight-leaf budget.
-Dictionary keys use the existing hashable strategy, with its separate
-eight-leaf budget for nested tuples and exclusion of NaN.
+Dictionary keys use the shared hashable strategy, which includes NaNs and
+has a separate eight-leaf budget for nested tuples.
 
 The capture helper returns only a JSON string and the expected `repr`.
 Recovery recreates the class definitions, calls the public `reify` function
@@ -210,10 +210,11 @@ descends before registering a placeholder can recurse until it fails.
 
 ### Primitive identity and type names
 
-Distinct primitives with the same textual identifier are merged before
-reification. Two distinct NaN keys in a dictionary can therefore become one
-key. Scalar subclass instances use object identity, so they have separate
-atoms from equal built-in values.
+The builder interns primitives with the same textual identifier. Scalar
+subclass instances and numbers that compare unequal to themselves use object
+identity. Distinct NaN keys and members can share a label and retain separate
+atoms. Older datums can contain a single atom for distinct NaN objects, in
+which case the reifier sees the shared reference that was recorded.
 
 Most reifier dispatch uses the atom's short type name. Primitive subclasses
 without a `value` rule and container subclasses usually become proxies.

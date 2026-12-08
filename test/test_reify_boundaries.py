@@ -243,14 +243,97 @@ def test_tuple_cycle_preserves_identity_when_entered_at_list():
     assert restored[0][0] is restored
 
 
-@pytest.mark.xfail(
-    strict=True, raises=AssertionError,
-    reason="Textual NaN identifiers merge distinct keys",
+@pytest.mark.parametrize(
+    "values", [("first", "second"), ("same", "same")],
 )
-def test_distinct_nan_keys_keep_both_entries():
+def test_distinct_nan_keys_keep_both_entries(values):
+    original = {float("nan"): values[0], float("nan"): values[1]}
+    captured = datum(original)
+    entries = next(rel["tuples"] for rel in captured["relations"] if rel["name"] == "kv")
+    first, second = [entry["atoms"][1] for entry in entries]
+    assert first != second
+    assert replit(captured) == repr(original)
+
+
+@pytest.mark.parametrize(
+    "make_nan", [lambda: float("nan"), lambda: complex(float("nan"), 1)],
+    ids=["float", "complex"],
+)
+def test_distinct_nan_objects_keep_identity_and_set_membership(make_nan):
+    first, second = make_nan(), make_nan()
+    original = [first, second, first, {first, second}, frozenset({first, second})]
+    captured = datum(original)
+    atoms = [atom for atom in captured["atoms"] if atom["type"] == type(first).__name__]
+    assert len(atoms) == 2
+    for atom in atoms:
+        assert atom == {"id": atom["id"], "type": type(first).__name__, "label": str(first)}
+
+    restored = reify(captured)
+    assert restored[0] is restored[2]
+    assert restored[0] is not restored[1]
+    assert type(restored[3]) is set
+    assert type(restored[4]) is frozenset
+    for members in restored[3:]:
+        assert len(members) == 2
+        assert restored[0] in members and restored[1] in members
+
+
+class LegacyNaNIdBuilder(CnDDataInstanceBuilder):
+    """Capture the historical float NaN fixtures with their textual IDs."""
+
+    def _get_id(self, obj):
+        if type(obj) is float and obj != obj:
+            return str(obj)
+        return super()._get_id(obj)
+
+
+def test_legacy_nan_key_tuples_allow_repr_recovery():
+    """Different values keep both tuples despite the merged key atom."""
     original = {float("nan"): "first", float("nan"): "second"}
-    assert len(original) == 2
-    assert len(roundtrip(original)) == 2
+    expected = repr(original)
+    detached = json.loads(json.dumps(LegacyNaNIdBuilder().build_instance(original)))
+    del original
+
+    atoms = {atom["id"]: atom for atom in detached["atoms"]}
+    entries = next(rel["tuples"] for rel in detached["relations"] if rel["name"] == "kv")
+    assert len(entries) == 2
+    assert entries[0]["atoms"][1] == entries[1]["atoms"][1] == "nan"
+
+    # A decoder restricted to this fixture family: make each NaN key anew.
+    # It uses only the detached datum, not expected or the original objects.
+    restored = {}
+    for entry in entries:
+        root_id, key_id, value_id = entry["atoms"]
+        assert root_id == detached["rootId"]
+        assert atoms[key_id]["type"] == "float"
+        assert atoms[key_id]["label"] == "nan"
+        assert atoms[value_id]["type"] == "str"
+        restored[float(atoms[key_id]["label"])] = atoms[value_id]["label"]
+    assert repr(restored) == expected
+
+
+def test_legacy_nan_key_multiplicity_can_be_lost_before_reification():
+    """Equal values make the merged key/value tuples identical and deduped."""
+    def capture(value):
+        expected = repr(value)
+        # Fix capture settings and avoid caller-variable labels as a side channel.
+        wire = json.dumps(
+            LegacyNaNIdBuilder(infer_variable_names=False).build_instance(value)
+        )
+        return expected, wire
+
+    one_text, one_wire = capture({float("nan"): "same"})
+    two_text, two_wire = capture({float("nan"): "same", float("nan"): "same"})
+    assert one_text == "{nan: 'same'}"
+    assert two_text == "{nan: 'same', nan: 'same'}"
+    assert one_wire == two_wire
+
+    # Same type, printer, environment and byte-for-byte recovery input.
+    # No decoder receiving only this JSON can choose both required strings.
+    detached = json.loads(two_wire)
+    entries = next(rel["tuples"] for rel in detached["relations"] if rel["name"] == "kv")
+    assert len(entries) == 1
+    assert replit(detached) == one_text
 
 
 @pytest.mark.parametrize(

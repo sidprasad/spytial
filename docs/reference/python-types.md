@@ -45,11 +45,11 @@ numeric abstract base class does not itself select a numeric relationalizer.
 | `Ellipsis` | One `ellipsis` atom. | None. | **Value:** returns the singleton. |
 | `int` | One atom; identifier and label use `str(x)`. | None. | **Value:** `int(label)`. Very large integers remain subject to Python's integer/string conversion limit. |
 | `bool` | One atom for each encountered truth value. | None. | **Value:** compares the label with `"true"`, ignoring case. Boolean atoms are distinct from integer atoms. |
-| `float` | One atom; identifier and label use `str(x)`. | None. | **Value:** `float(label)`. Supports infinities, NaN, and signed zero as text. Distinct NaNs can collapse to one atom. |
-| `complex` | One atom for the whole number. | No separate `real` or `imag` relation. | **Value:** `complex(label)`. NaN components have the same identity limitation. |
+| `float` | One atom labeled with `str(x)`. NaNs use object IDs. | None. | **Value:** `float(label)`. Supports infinities, NaN, and signed zero as text. |
+| `complex` | One atom for the whole number. A NaN component selects an object ID. | No separate `real` or `imag` relation. | **Value:** `complex(label)`. |
 
-Scalar identifiers do not include their types. A subclass can collide with
-its base type's value. Float text does not preserve NaN payload bits. See
+Primitive subclasses use object IDs, as do NaNs. Float text does not preserve
+NaN payload bits. See
 [identity loss](reification.md#primitive-identity-and-type-names).
 
 ## Sequences, sets, and mappings
