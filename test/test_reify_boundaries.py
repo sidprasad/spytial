@@ -227,16 +227,13 @@ def test_private_state_recovers_method_behavior():
     assert restored.read() == 7
 
 
-@pytest.mark.xfail(
-    strict=True, raises=AssertionError,
-    reason="Tuple root is reconstructed twice before memoization",
-)
 def test_tuple_cycle_preserves_root_identity():
     items = []
     original = (items,)
     items.append(original)
     restored = roundtrip(original)
     assert restored[0][0] is restored
+    assert repr(restored) == repr(original)
 
 
 def test_tuple_cycle_preserves_identity_when_entered_at_list():

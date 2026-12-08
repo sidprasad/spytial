@@ -60,7 +60,7 @@ because Spytial has a dedicated rule for it.
 | Python value | Atoms | Relations | Reification |
 | --- | --- | --- | --- |
 | `str` | One atom for the whole string. | No character or index relations. | **Value:** uses the label directly. |
-| `tuple` | The tuple and its elements. | `t0(x, v)`, `t1(x, v)`, etc. | **Value:** sorts by the numeric suffix and constructs a tuple. Cycles through a tuple can lose identity. |
+| `tuple` | The tuple and its elements. | `t0(x, v)`, `t1(x, v)`, etc. | **Value:** sorts by the numeric suffix and constructs a tuple. Reuses the memoized tuple if a back-reference completed it during the traversal. |
 | `bytes` | One atom for the whole byte string. | No byte or index relations. | **Value:** parses the bytes literal in the label with `ast.literal_eval()`. |
 | `list` | The list, its elements, and integer indices. | `idx(x, i, v)` | **Value:** sorts by index and fills a new list. Shared references and mutable cycles are supported. |
 | `bytearray` | One atom for the whole byte array, using object identity. | No byte or index relations. | **Value:** parses the bytes literal and constructs a new bytearray. Equal but distinct arrays remain distinct. |
