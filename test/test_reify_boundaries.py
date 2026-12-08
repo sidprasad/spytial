@@ -62,6 +62,22 @@ class IntSubclass(int):
     pass
 
 
+class FormattedInt(int):
+    def __new__(cls, value, offset):
+        return int.__new__(cls, value + offset)
+
+    def __str__(self):
+        return "formatted integer"
+
+    def __int__(self):
+        return -1
+
+
+class FormattedStr(str):
+    def __str__(self):
+        return "formatted string"
+
+
 class ListSubclass(list):
     pass
 
@@ -105,7 +121,6 @@ def test_callable_instance_recovers_behavior_and_type():
         pytest.param(lambda: memoryview(b"abc"), id="memoryview"),
         pytest.param(lambda: types.MappingProxyType({"a": 7}), id="mappingproxy"),
         pytest.param(lambda: {"a": 7}.keys(), id="dict-keys"),
-        pytest.param(lambda: IntSubclass(7), id="int-subclass"),
         pytest.param(lambda: ListSubclass([7]), id="list-subclass"),
     ],
 )
@@ -246,6 +261,56 @@ def test_primitive_subclass_and_base_keep_distinct_atoms(value, builtin_id):
         ["int", "Subclass"], ["int", type(value).__name__],
         ["int", "Subclass"], ["int", "Subclass"],
     ]
+
+
+@pytest.mark.parametrize(
+    ("original", "value", "value_id"),
+    [(FormattedInt(3, 2), 5, "5"), (FormattedStr("s"), "s", '"s"')],
+)
+def test_scalar_subclass_round_trips_through_a_value_atom(original, value, value_id):
+    captured = datum(original)
+    cls = type(original)
+    base = type(value).__name__
+    subclass_id = captured["rootId"]
+    assert {atom["id"]: atom for atom in captured["atoms"]} == {
+        value_id: {"id": value_id, "type": base, "label": str(value)},
+        subclass_id: {
+            "id": subclass_id,
+            "type": cls.__name__,
+            "label": str(original),
+            "__module__": cls.__module__,
+            "__qualname__": cls.__qualname__,
+        },
+    }
+    assert captured["relations"] == [{
+        "id": "spytial:scalar-value", "name": "value", "types": ["object", "object"],
+        "tuples": [{"atoms": [subclass_id, value_id], "types": [cls.__name__, base]}],
+    }]
+    rebuilt = reify(captured)
+    assert type(rebuilt) is cls
+    assert rebuilt == value
+
+
+def test_scalar_value_relation_coexists_with_a_value_field():
+    first = IntSubclass(5)
+    restored = roundtrip(CallableValue([first, 5, first, IntSubclass(5)]))
+    assert type(restored) is CallableValue
+    assert [type(item) for item in restored.value] == [IntSubclass, int, IntSubclass, IntSubclass]
+    assert restored.value == [5, 5, 5, 5]
+    assert restored.value[0] is restored.value[2]
+    assert restored.value[0] is not restored.value[3]
+
+
+def test_legacy_scalar_subclass_without_value_relation_remains_proxy():
+    captured = {
+        "atoms": [{
+            "id": "5", "type": "IntSubclass", "label": "5",
+            "__module__": __name__, "__qualname__": "IntSubclass",
+        }],
+        "relations": [],
+        "rootId": "5",
+    }
+    assert replit(captured) == "IntSubclass()"
 
 
 @pytest.mark.xfail(

@@ -82,12 +82,19 @@ have different identifiers. Built-in dictionary and list reifiers retain
 tuple boundaries. The generic object and custom reifier interfaces receive
 a flattened list of targets for each source and relation name.
 
+The scalar subclass rule reads its `value` relation by stored identifier
+`spytial:scalar-value` so it can distinguish it from other `value` relations.
+
 ## Three reconstruction mechanisms
 
 ### Rebuild a value
 
-Primitives are reconstructed from their labels. Built-in containers are
-reconstructed from `idx`, `kv`, `contains`, or the tuple-position relations.
+Built-in primitives are reconstructed from their labels. For `int` and `str`
+subclasses, a `value` relation leads to the built-in scalar. If the subclass
+resolves, the reifier passes that scalar to `int.__new__` or `str.__new__`
+with the resolved class. A saved subclass atom without this relation uses
+the generic fallback. Built-in containers use `idx`, `kv`, `contains`, or
+the tuple-position relations.
 Ranges use `start`, `stop`, and `step`. These mechanisms do not require the
 original value to remain alive.
 
@@ -204,9 +211,9 @@ reification. Two distinct NaN keys in a dictionary can therefore become one
 key. Scalar subclass instances use object identity, so they have separate
 atoms from equal built-in values.
 
-Reifier dispatch uses the atom's short type name. It does not infer a
-constructor from the stored type hierarchy. Consequently, primitive and
-container subclasses usually become proxies. A named tuple is included in
+Most reifier dispatch uses the atom's short type name. Primitive subclasses
+without a `value` rule and container subclasses usually become proxies.
+A named tuple is included in
 this limitation. A user class whose name matches a built-in dispatch name
 can also select the wrong reconstruction rule. Custom reifier registrations
 for unrelated classes with the same short name share one registry key.

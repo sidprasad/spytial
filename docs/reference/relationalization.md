@@ -181,6 +181,11 @@ A list rule also creates an integer atom for each included index. A tuple
 rule records the position in the relation name and creates no index atom.
 A dictionary processes both keys and values through the normal conversion
 rules. A range records its three parameters without enumerating its members.
+An `int` or `str` subclass instance has a `value` tuple from its own atom to
+an ordinary built-in atom for its underlying scalar. This relation has the
+stored identifier `spytial:scalar-value`, which distinguishes it from a
+user attribute named `value`. The base value is visible in the datum even if
+the subclass has a custom display label.
 
 Containers are atoms in their own right. If `v.children` is a list `c`, the
 field produces `children(a(v), a(c))`. Each element of `c` then produces an

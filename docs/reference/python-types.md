@@ -166,7 +166,8 @@ that the implementation does not provide.
 | `memoryview` | Generic buffer-description attributes and an `obj` relation to the backing value, when readable. | **Proxy:** no buffer/view semantics. A released view raises during capture in the audited runtime. |
 | Dictionary views and `mappingproxy` | Generic attributes only; there is no `kv` rule. A keys view may expose its `mapping`. | **Proxy:** no live view or mapping contents are reconstructed through mapping operations. |
 | Enum member, including `IntEnum` and `StrEnum` | One atom with the enum type and member-name label; no value relation. | **Reference** if the member has a verified importable name; otherwise **proxy**. The enum rule takes priority over primitive rules. |
-| Primitive subclass, such as a user-defined `int` subclass | The base primitive rule emits a leaf, but uses the subclass's name as the atom type. Extra attributes are not captured. | Usually **proxy**: dispatch does not use the base type to reconstruct its value. |
+| User-defined `int` or `str` subclass | A subclass atom and a built-in atom connected by `value`. | **Instance** when the recorded class resolves and its base allocator can rebuild it from the scalar. Extra instance attributes are omitted. |
+| Other primitive subclass | An atom with the subclass's name as its type. | Usually **proxy**. |
 | Container subclass, including a named tuple | The base container rule emits its usual tuples, but uses the subclass's name as the atom type. Extra attributes are not captured. | Usually **proxy**, with relations interpreted as attributes. A named tuple therefore does not automatically rebuild as a named tuple. |
 | Other standard-library or extension type | Usually the generic attribute rule. There is no automatic support based on protocol conformance. | Requires individual assessment or a custom reifier; native or constructor-dependent state can be lost. |
 
