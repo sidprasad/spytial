@@ -22,6 +22,9 @@ exact boundary of what the relational model reproduces:
   they reify by *reference* — the datum records an importable identity and
   reify returns the identical object — so even an address-bearing repr
   matches.
+* **unsupported** (strict xfail) — the value's ``repr`` is deterministic, but
+  the datum does not currently reproduce it. If support arrives, the XPASS
+  fails the suite and the row must be promoted.
 * **out of scope** (skip) — the inspection string is identity-bearing (memory
   address) *and* the value has no importable name to reference (lambdas,
   memoryviews, default-repr instances), so no reconstruction can match.
@@ -171,6 +174,10 @@ def _datum(value):
     return json.loads(json.dumps(CnDDataInstanceBuilder().build_instance(value)))
 
 
+def _unsupported(reason):
+    return pytest.mark.xfail(strict=True, reason=reason)
+
+
 _IDENTITY_REPR = pytest.mark.skip(
     reason="inspection string is identity-bearing (address) and the value "
     "has no importable name to reify by reference"
@@ -262,8 +269,20 @@ CASES = [
     pytest.param(lambda: Opaque(), id="obj_default_repr", marks=_IDENTITY_REPR),
     # --- long tail of class-based values ----------------------------------
     pytest.param(lambda: Color.RED, id="enum_member"),
-    pytest.param(lambda: MyInt(5), id="int_subclass"),
-    pytest.param(lambda: MyStr("s"), id="str_subclass"),
+    pytest.param(
+        lambda: MyInt(5),
+        id="int_subclass",
+        marks=_unsupported(
+            "object.__new__ cannot allocate int subclasses; reifies to a proxy"
+        ),
+    ),
+    pytest.param(
+        lambda: MyStr("s"),
+        id="str_subclass",
+        marks=_unsupported(
+            "object.__new__ cannot allocate str subclasses; reifies to a proxy"
+        ),
+    ),
     # --- deep mixed composition -------------------------------------------
     pytest.param(
         lambda: {

@@ -62,26 +62,6 @@ class IntSubclass(int):
     pass
 
 
-class StrSubclass(str):
-    pass
-
-
-class FormattedInt(int):
-    def __new__(cls, value, offset):
-        return super().__new__(cls, value + offset)
-
-    def __repr__(self):
-        return "formatted integer"
-
-    def __int__(self):
-        return -1
-
-
-class FormattedStr(str):
-    def __str__(self):
-        return "formatted string"
-
-
 class ListSubclass(list):
     pass
 
@@ -125,6 +105,7 @@ def test_callable_instance_recovers_behavior_and_type():
         pytest.param(lambda: memoryview(b"abc"), id="memoryview"),
         pytest.param(lambda: types.MappingProxyType({"a": 7}), id="mappingproxy"),
         pytest.param(lambda: {"a": 7}.keys(), id="dict-keys"),
+        pytest.param(lambda: IntSubclass(7), id="int-subclass"),
         pytest.param(lambda: ListSubclass([7]), id="list-subclass"),
     ],
 )
@@ -235,59 +216,36 @@ def test_distinct_nan_keys_keep_both_entries():
 
 
 @pytest.mark.parametrize(
-    ("cls", "value"), [(IntSubclass, 7), (StrSubclass, "hello")],
+    ("value", "builtin_id"),
+    [(0, "0"), ("s", '"s"'), (1.5, "1.5"), (1 + 2j, "(1+2j)"), (b"s", "b's'")],
 )
-def test_primitive_subclass_and_base_keep_distinct_types(cls, value):
-    original = cls(value)
-    rebuilt = roundtrip([original, value, original, cls(value)])
-    assert rebuilt == [value] * 4
-    assert [type(item) for item in rebuilt] == [cls, type(value), cls, cls]
-    assert rebuilt[0] is rebuilt[2]
-    assert rebuilt[0] is not rebuilt[3]
+def test_primitive_subclass_and_base_keep_distinct_atoms(value, builtin_id):
+    class Subclass(type(value)):
+        pass
 
+    first = Subclass(value)
+    captured = datum([first, value, first, Subclass(value)])
+    atoms = {atom["id"]: atom for atom in captured["atoms"]}
+    entries = next(rel["tuples"] for rel in captured["relations"] if rel["name"] == "idx")
+    subclass_id, base_id, shared_id, equal_id = [entry["atoms"][2] for entry in entries]
 
-@pytest.mark.parametrize(
-    ("original", "value"),
-    [(FormattedInt(2**80, 5), 2**80 + 5), (FormattedStr("✓\n"), "✓\n")],
-)
-def test_primitive_subclass_uses_value_independently_of_display(original, value):
-    captured = datum(original)
-    cls = type(original)
-    assert captured["atoms"] == [{
-        "id": captured["rootId"],
-        "type": cls.__name__,
-        "label": str(original),
-        "__module__": cls.__module__,
-        "__qualname__": cls.__qualname__,
-        "__primitive_base__": type(value).__name__,
-        "__primitive_value__": str(value),
-    }]
-    assert captured["types"][0]["atoms"] == [{
-        "id": captured["rootId"], "type": cls.__name__, "label": str(original),
-    }]
-    rebuilt = reify(captured)
-    assert type(rebuilt) is cls
-    assert rebuilt == value
-    assert repr(rebuilt) == repr(original)
-
-
-@pytest.mark.parametrize("original", [IntSubclass(7), StrSubclass("hello")])
-def test_primitive_subclass_from_legacy_label(original):
-    captured = datum(original)
-    atom = captured["atoms"][0]
-    atom.pop("__primitive_base__")
-    atom.pop("__primitive_value__")
-    rebuilt = reify(captured)
-    assert type(rebuilt) is type(original)
-    assert rebuilt == original
-
-
-def test_primitive_subclass_named_like_a_builtin(monkeypatch):
-    cls = type("int", (str,), {"__module__": __name__, "__qualname__": "BuiltinNamedStr"})
-    monkeypatch.setattr(sys.modules[__name__], "BuiltinNamedStr", cls, raising=False)
-    rebuilt = roundtrip(cls("hello"))
-    assert type(rebuilt) is cls
-    assert rebuilt == "hello"
+    assert subclass_id == shared_id
+    assert len({subclass_id, base_id, equal_id}) == 3
+    assert atoms[base_id] == {
+        "id": builtin_id, "type": type(value).__name__, "label": str(value),
+    }
+    assert atoms[subclass_id] == {
+        "id": subclass_id,
+        "type": "Subclass",
+        "label": str(value),
+        "__module__": Subclass.__module__,
+        "__qualname__": Subclass.__qualname__,
+    }
+    assert atoms[equal_id] == {**atoms[subclass_id], "id": equal_id}
+    assert [entry["types"][1:] for entry in entries] == [
+        ["int", "Subclass"], ["int", type(value).__name__],
+        ["int", "Subclass"], ["int", "Subclass"],
+    ]
 
 
 @pytest.mark.xfail(

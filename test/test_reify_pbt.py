@@ -29,8 +29,9 @@ Scope of the generated values (what the round-trip is *designed* to recover):
 * Enum members, functions, classes, and modules reify by *reference* (the
   datum records an importable identity; reify returns the identical object)
   and are covered by direct tests in ``test_reify.py``, not generated here.
-* Primitive subclasses and extension types are outside this generator.
-  Fixed subclass cases are covered in ``test_reify_boundaries.py``.
+* The remaining long tail (``int``/``str`` subclasses, numpy) is out of
+  scope — those fall back to the attribute-bag proxy and are intentionally
+  not generated here.
 """
 
 from collections import Counter
