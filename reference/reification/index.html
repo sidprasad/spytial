@@ -996,6 +996,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#cycles-through-tuples" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cycles through tuples
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#known-failures" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1316,6 +1327,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#cycles-through-tuples" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Cycles through tuples
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#known-failures" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1505,9 +1527,9 @@ source revision <code>c1a9239</code>.</p>
 </ol>
 <p>Mutable containers and generic objects register an empty object before
 processing their children. A back-reference then resolves to that object.
-Tuples and frozen sets are constructed after their children; they have no
-mutable placeholder. This distinction determines which cycles retain
-identity.</p>
+Tuples and frozen sets are constructed after their children. A tuple
+reuses the instance already memoized if a recursive visit completed it
+while the first visit was resolving its items.</p>
 <p>Reification groups relations by <strong>name</strong>, even when separate stored records
 have different identifiers. Built-in dictionary and list reifiers retain
 tuple boundaries. The generic object and custom reifier interfaces receive
@@ -1590,11 +1612,10 @@ language-hidden fields. Custom allocation, descriptors, dataclass default
 factories, slotted dataclasses, multiple inheritance, and cyclic class
 instances remain outside this generator. Existing fixed cases and boundary
 tests provide separate evidence for additional forms and known failures.</p>
-<h2 id="known-failures">Known failures</h2>
-<h3 id="cycles-through-immutable-containers">Cycles through immutable containers</h3>
-<p>A tuple can participate in a cycle through a mutable object. If reconstruction
-starts from the tuple, the current reifier can create two tuples for its one
-atom:</p>
+<h2 id="cycles-through-tuples">Cycles through tuples</h2>
+<p>A tuple can participate in a cycle through a mutable object. The mutable
+object registers a placeholder, so the recursive visit can finish the tuple.
+The outer visit reuses that tuple and preserves the back-reference.</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">spytial</span><span class="w"> </span><span class="kn">import</span> <span class="n">CnDDataInstanceBuilder</span><span class="p">,</span> <span class="n">reify</span>
 
 <span class="n">items</span> <span class="o">=</span> <span class="p">[]</span>
@@ -1603,13 +1624,15 @@ atom:</p>
 <span class="n">restored</span> <span class="o">=</span> <span class="n">reify</span><span class="p">(</span><span class="n">CnDDataInstanceBuilder</span><span class="p">()</span><span class="o">.</span><span class="n">build_instance</span><span class="p">(</span><span class="n">original</span><span class="p">))</span>
 
 <span class="k">assert</span> <span class="n">original</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span> <span class="ow">is</span> <span class="n">original</span>
-<span class="k">assert</span> <span class="n">restored</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span> <span class="ow">is</span> <span class="ow">not</span> <span class="n">restored</span>  <span class="c1"># Current loss of sharing.</span>
+<span class="k">assert</span> <span class="n">restored</span><span class="p">[</span><span class="mi">0</span><span class="p">][</span><span class="mi">0</span><span class="p">]</span> <span class="ow">is</span> <span class="n">restored</span>
 </code></pre></div>
-<p>Starting from the list in this example closes the cycle correctly because
-the list is registered first. A frozen set containing an object that refers
-back to the frozen set has the same root-dependent limitation. A custom
-reifier that descends before registering a placeholder can instead recurse
-until it fails.</p>
+<p>Starting from the list also closes the cycle because the list registers its
+placeholder first.</p>
+<h2 id="known-failures">Known failures</h2>
+<h3 id="cycles-through-immutable-containers">Cycles through immutable containers</h3>
+<p>A frozen set containing an object that refers back to it can be built twice
+when reconstruction starts from the frozen set. A custom reifier that
+descends before registering a placeholder can recurse until it fails.</p>
 <h3 id="primitive-identity-and-type-names">Primitive identity and type names</h3>
 <p>Distinct primitives with the same textual identifier are merged before
 reification. Two distinct NaN keys in a dictionary can therefore become one

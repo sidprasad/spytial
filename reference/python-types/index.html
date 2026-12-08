@@ -1417,7 +1417,7 @@ because Spytial has a dedicated rule for it.</p>
 <td><code>tuple</code></td>
 <td>The tuple and its elements.</td>
 <td><code>t0(x, v)</code>, <code>t1(x, v)</code>, etc.</td>
-<td><strong>Value:</strong> sorts by the numeric suffix and constructs a tuple. Cycles through a tuple can lose identity.</td>
+<td><strong>Value:</strong> sorts by the numeric suffix and constructs a tuple. Reuses the memoized tuple if a back-reference completed it during the traversal.</td>
 </tr>
 <tr>
 <td><code>bytes</code></td>
