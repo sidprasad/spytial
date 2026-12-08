@@ -14,6 +14,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple, Type
 
 # Import base classes from domain-relationalizers
 from .domain_relationalizers.base import RelationalizerBase, Atom, Relation
+from .domain_relationalizers.primitive_relationalizer import SCALAR_VALUE_RELATION_ID
 
 
 def _invoke_custom_reifier(fn, atom, relations, reify_atom, register):
@@ -481,34 +482,27 @@ class CnDDataInstanceBuilder:
         }
 
     def _get_id(self, obj: Any) -> str:
-        """Get or create an ID for an object.
-
-        For primitives, uses value-based lookup to avoid race conditions with memory addresses.
-        For objects, uses memory-based ID with spytial registry fallback.
-        """
-        # For primitive types, always use value-based ID (no memory address
-        # confusion). Enum members (incl. IntEnum/StrEnum) are excluded: they
-        # are singletons handled by reference, and a value-based ID would
-        # collide with the plain int/str atom carrying the same value.
-        if isinstance(obj, enum.Enum):
-            pass
-        elif isinstance(obj, (int, float, bool)) or obj is None:
-            return str(obj)
-        elif isinstance(obj, str):
+        """Intern built-in scalar values and use object identity for instances."""
+        # Exact types keep a scalar subclass or enum member from sharing an
+        # atom with a built-in value that has the same text.
+        cls = type(obj)
+        if cls is str:
             # For strings, use quoted representation to distinguish from other IDs
             return f'"{obj}"'
-        elif isinstance(obj, complex):
-            return str(obj)
-        elif isinstance(obj, bytes):
+        if cls is bytes:
             # bytes repr starts with b' so it cannot collide with quoted str IDs
             return repr(obj)
-        elif obj is NotImplemented or obj is Ellipsis:
+        if (
+            cls is int
+            or cls is float
+            or cls is bool
+            or cls is complex
+            or obj is None
+            or obj is NotImplemented
+            or obj is Ellipsis
+        ):
             return str(obj)
-        # NOTE: bytearray stays on the memory-based path below — it is mutable,
-        # and a value-based ID would alias equal-but-distinct bytearrays into
-        # one reified object.
 
-        # For non-primitive objects, use memory-based ID with caching
         oid = id(obj)
 
         if oid not in self._seen:
@@ -845,11 +839,15 @@ class CnDDataInstanceBuilder:
         #                    the ternary ``kv`` used for dicts).
         relation_map: Dict[str, Dict[str, List[str]]] = {}
         relation_tuples: Dict[str, Dict[str, List[List[str]]]] = {}
+        scalar_value_tuples: Dict[str, List[List[str]]] = {}
         for relation in relations:
             rel_name = relation["name"]
+            is_scalar_value = relation.get("id") == SCALAR_VALUE_RELATION_ID
             for tuple_info in relation["tuples"]:
                 source_id = tuple_info["atoms"][0]
                 target_ids = tuple_info["atoms"][1:]
+                if is_scalar_value:
+                    scalar_value_tuples.setdefault(source_id, []).append(target_ids)
 
                 if source_id not in relation_map:
                     relation_map[source_id] = {}
@@ -876,8 +874,9 @@ class CnDDataInstanceBuilder:
             atom = atom_map[atom_id]
             atom_type = atom["type"]
             atom_label = atom["label"]
+            scalar_tuples = scalar_value_tuples.get(atom_id)
 
-            if atom_type in {
+            if scalar_tuples is None and atom_type in {
                 "str",
                 "int",
                 "float",
@@ -925,6 +924,11 @@ class CnDDataInstanceBuilder:
                     reify_atom,
                     register,
                 )
+            elif scalar_tuples is not None:
+                value = self._reify_scalar_value(scalar_tuples, atom_map)
+                obj = self._reify_generic_object(
+                    atom, relations_for_atom, reify_atom, register, scalar_value=value
+                )
             elif atom_type == "dict":
                 obj = self._reify_dict(
                     atom_id,
@@ -953,6 +957,10 @@ class CnDDataInstanceBuilder:
                 )
             elif atom_type == "range":
                 obj = self._reify_range(relations_for_atom, reify_atom)
+            elif atom_type == "slice" and atom.get("__module__") in (None, "builtins"):
+                obj = self._reify_slice(relations_for_atom, reify_atom)
+                # A mutable parameter may have closed a cycle through this slice.
+                obj = reconstructed.get(atom_id, obj)
             else:
                 obj = self._reify_generic_object(
                     atom, relations_for_atom, reify_atom, register
@@ -960,7 +968,7 @@ class CnDDataInstanceBuilder:
 
             # Register the final value. For reifiers that already registered a
             # mutable placeholder this is effectively a no-op (same object);
-            # for tuples and primitive-style reifiers it installs the result.
+            # for immutable values it installs the result.
             reconstructed[atom_id] = obj
             return obj
 
@@ -1196,29 +1204,47 @@ class CnDDataInstanceBuilder:
         step = part("step", 1)
         return range(part("start", 0), part("stop", 0), step if step != 0 else 1)
 
+    def _reify_slice(self, relations: Dict, reify_atom) -> slice:
+        """Build a slice from its three captured parameters."""
+        parts = []
+        for name in ("start", "stop", "step"):
+            targets = relations.get(name)
+            parts.append(reify_atom(targets[0]) if targets else None)
+        return slice(*parts)
+
+    def _reify_scalar_value(self, tuples: List[List[str]], atom_map: Dict) -> Any:
+        """Decode the built-in scalar at the other end of a value relation."""
+        if len(tuples) != 1 or len(tuples[0]) != 1:
+            raise ValueError("A scalar subclass must have exactly one value target")
+        atom = atom_map.get(tuples[0][0])
+        if (
+            atom is None
+            or atom["type"] not in ("int", "str")
+            or "__module__" in atom
+            or not isinstance(atom.get("label"), str)
+        ):
+            raise ValueError("A scalar subclass value must refer to a built-in int or str atom")
+        return self._reify_primitive(atom["type"], atom["label"])
+
     def _reify_generic_object(
-        self, atom: Dict, relations: Dict, reify_atom, register
+        self, atom: Dict, relations: Dict, reify_atom, register, scalar_value=None
     ) -> Any:
         """Reconstruct an object from its atom and relations.
 
         Prefers rebuilding the **real** instance: when the atom carries the
         class's importable identity (``__module__`` + ``__qualname__``, recorded
         by _walk for non-builtins) and that class resolves, allocate it with
-        ``object.__new__`` and populate fields directly — pickle's discipline.
+        ``object.__new__`` or its scalar base allocator and populate fields directly.
         This yields a genuine ``cls`` instance, so ``repr`` runs the real
         ``__repr__`` and ``isinstance`` holds; registering the empty instance
         *before* recursing keeps self-loops and back-pointers intact.
 
         Falls back to a structural attribute-bag proxy when the class can't be
         resolved (closure/dynamic class, module not importable) or can't be
-        allocated this way (custom ``__new__`` / C-level state — enums, numpy,
-        ``int``/``str`` subclasses). The proxy preserves attributes and cycles
+        allocated from the recorded data. The proxy preserves attributes and cycles
         but reprs as ``TypeName(field=value)``.
         """
         atom_type = atom["type"]
-
-        if atom_type in {"dict", "list", "tuple", "set"}:
-            raise ValueError(f"Type {atom_type} should be handled by specific method")
 
         def _populate(obj: Any) -> Any:
             for rel_name, target_ids in relations.items():
@@ -1252,11 +1278,17 @@ class CnDDataInstanceBuilder:
             cls = None
         if cls is not None:
             try:
-                obj = object.__new__(cls)
+                if scalar_value is None:
+                    obj = object.__new__(cls)
+                else:
+                    base = type(scalar_value)
+                    obj = base.__new__(cls, scalar_value) if cls is not base else None
             except TypeError:
                 obj = None  # custom/unsafe __new__ — fall back to the proxy
             if obj is not None:
                 register(obj)
+                if scalar_value is not None:
+                    return obj
                 return _populate(obj)
 
         # Fallback: structural attribute-bag proxy.

@@ -146,7 +146,8 @@ build; they are not persistent identifiers for stored data.
 
 ### Primitive values
 
-Most primitive values use identifiers derived from their textual value:
+These built-in types and singletons use identifiers derived from their
+textual value.
 
 | Value kind | Identifier rule |
 | --- | --- |
@@ -170,7 +171,9 @@ record collected.
 
 `bytearray` is a primitive leaf for conversion but uses object identity
 because it is mutable. Enum members also use object identity and are handled
-before numeric or string primitives.
+before numeric or string primitives. Subclasses of the built-in scalar types
+use object identity too, so a subclass instance and a built-in value can
+have the same label and remain separate atoms.
 
 ## Structural details
 
@@ -178,6 +181,11 @@ A list rule also creates an integer atom for each included index. A tuple
 rule records the position in the relation name and creates no index atom.
 A dictionary processes both keys and values through the normal conversion
 rules. A range records its three parameters without enumerating its members.
+An `int` or `str` subclass instance has a `value` tuple from its own atom to
+an ordinary built-in atom for its underlying scalar. This relation has the
+stored identifier `spytial:scalar-value`, which distinguishes it from a
+user attribute named `value`. The base value is visible in the datum even if
+the subclass has a custom display label.
 
 Containers are atoms in their own right. If `v.children` is a list `c`, the
 field produces `children(a(v), a(c))`. Each element of `c` then produces an

@@ -62,6 +62,22 @@ class IntSubclass(int):
     pass
 
 
+class FormattedInt(int):
+    def __new__(cls, value, offset):
+        return int.__new__(cls, value + offset)
+
+    def __str__(self):
+        return "formatted integer"
+
+    def __int__(self):
+        return -1
+
+
+class FormattedStr(str):
+    def __str__(self):
+        return "formatted string"
+
+
 class ListSubclass(list):
     pass
 
@@ -95,7 +111,6 @@ def test_callable_instance_recovers_behavior_and_type():
     "factory",
     [
         pytest.param(object, id="bare-object"),
-        pytest.param(lambda: slice(1, 8, 2), id="slice"),
         pytest.param(lambda: function.__code__, id="code"),
         pytest.param(lambda: CallableValue(7).method, id="bound-method"),
         pytest.param(lambda: CallableValue.class_method, id="bound-class-method"),
@@ -105,7 +120,6 @@ def test_callable_instance_recovers_behavior_and_type():
         pytest.param(lambda: memoryview(b"abc"), id="memoryview"),
         pytest.param(lambda: types.MappingProxyType({"a": 7}), id="mappingproxy"),
         pytest.param(lambda: {"a": 7}.keys(), id="dict-keys"),
-        pytest.param(lambda: IntSubclass(7), id="int-subclass"),
         pytest.param(lambda: ListSubclass([7]), id="list-subclass"),
     ],
 )
@@ -120,6 +134,33 @@ def test_unsupported_types_recover_exact_type(factory):
     finally:
         if isinstance(original, memoryview):
             original.release()
+
+
+@pytest.mark.parametrize(
+    "original", [slice(1, 8, 2), slice(None, None, -1), slice("a", (2, 3), 0)],
+)
+def test_slice_recovers_type_and_parameters(original):
+    restored = roundtrip(original)
+    assert type(restored) is slice
+    assert restored == original
+
+
+def test_slice_cycle_preserves_root_identity():
+    items = []
+    original = slice(items)
+    items.append(original)
+    restored = roundtrip(original)
+    assert restored.stop[0] is restored
+
+
+def test_user_class_named_slice_reifies_as_an_instance(monkeypatch):
+    cls = type("slice", (), {"__module__": __name__, "__qualname__": "CustomSlice"})
+    monkeypatch.setattr(sys.modules[__name__], "CustomSlice", cls, raising=False)
+    original = cls()
+    original.stop = 3
+    restored = roundtrip(original)
+    assert type(restored) is cls
+    assert restored.stop == 3
 
 
 @pytest.fixture
@@ -215,14 +256,87 @@ def test_distinct_nan_keys_keep_both_entries():
     assert len(roundtrip(original)) == 2
 
 
-@pytest.mark.xfail(
-    strict=True, raises=AssertionError,
-    reason="Subclass and base value have the same atom identifier",
+@pytest.mark.parametrize(
+    ("value", "builtin_id"),
+    [(0, "0"), ("s", '"s"'), (1.5, "1.5"), (1 + 2j, "(1+2j)"), (b"s", "b's'")],
 )
-def test_primitive_subclass_and_base_keep_distinct_types():
-    restored = roundtrip([IntSubclass(7), 7])
-    assert type(restored[0]) is IntSubclass
-    assert type(restored[1]) is int
+def test_primitive_subclass_and_base_keep_distinct_atoms(value, builtin_id):
+    class Subclass(type(value)):
+        pass
+
+    first = Subclass(value)
+    captured = datum([first, value, first, Subclass(value)])
+    atoms = {atom["id"]: atom for atom in captured["atoms"]}
+    entries = next(rel["tuples"] for rel in captured["relations"] if rel["name"] == "idx")
+    subclass_id, base_id, shared_id, equal_id = [entry["atoms"][2] for entry in entries]
+
+    assert subclass_id == shared_id
+    assert len({subclass_id, base_id, equal_id}) == 3
+    assert atoms[base_id] == {
+        "id": builtin_id, "type": type(value).__name__, "label": str(value),
+    }
+    assert atoms[subclass_id] == {
+        "id": subclass_id,
+        "type": "Subclass",
+        "label": str(value),
+        "__module__": Subclass.__module__,
+        "__qualname__": Subclass.__qualname__,
+    }
+    assert atoms[equal_id] == {**atoms[subclass_id], "id": equal_id}
+    assert [entry["types"][1:] for entry in entries] == [
+        ["int", "Subclass"], ["int", type(value).__name__],
+        ["int", "Subclass"], ["int", "Subclass"],
+    ]
+
+
+@pytest.mark.parametrize(
+    ("original", "value", "value_id"),
+    [(FormattedInt(3, 2), 5, "5"), (FormattedStr("s"), "s", '"s"')],
+)
+def test_scalar_subclass_round_trips_through_a_value_atom(original, value, value_id):
+    captured = datum(original)
+    cls = type(original)
+    base = type(value).__name__
+    subclass_id = captured["rootId"]
+    assert {atom["id"]: atom for atom in captured["atoms"]} == {
+        value_id: {"id": value_id, "type": base, "label": str(value)},
+        subclass_id: {
+            "id": subclass_id,
+            "type": cls.__name__,
+            "label": str(original),
+            "__module__": cls.__module__,
+            "__qualname__": cls.__qualname__,
+        },
+    }
+    assert captured["relations"] == [{
+        "id": "spytial:scalar-value", "name": "value", "types": ["object", "object"],
+        "tuples": [{"atoms": [subclass_id, value_id], "types": [cls.__name__, base]}],
+    }]
+    rebuilt = reify(captured)
+    assert type(rebuilt) is cls
+    assert rebuilt == value
+
+
+def test_scalar_value_relation_coexists_with_a_value_field():
+    first = IntSubclass(5)
+    restored = roundtrip(CallableValue([first, 5, first, IntSubclass(5)]))
+    assert type(restored) is CallableValue
+    assert [type(item) for item in restored.value] == [IntSubclass, int, IntSubclass, IntSubclass]
+    assert restored.value == [5, 5, 5, 5]
+    assert restored.value[0] is restored.value[2]
+    assert restored.value[0] is not restored.value[3]
+
+
+def test_legacy_scalar_subclass_without_value_relation_remains_proxy():
+    captured = {
+        "atoms": [{
+            "id": "5", "type": "IntSubclass", "label": "5",
+            "__module__": __name__, "__qualname__": "IntSubclass",
+        }],
+        "relations": [],
+        "rootId": "5",
+    }
+    assert replit(captured) == "IntSubclass()"
 
 
 @pytest.mark.xfail(
