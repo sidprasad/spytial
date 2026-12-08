@@ -27,5 +27,21 @@ class PrimitiveRelationalizer(RelationalizerBase):
             label = repr(obj)
         else:
             label = str(obj)
-        atom = Atom(id=walker_func._get_id(obj), type=type(obj).__name__, label=label)
+
+        # A subclass can customize its display or conversions. Read the base
+        # value directly and keep integers in text for exact JSON round trips.
+        cls = type(obj)
+        meta = None
+        if cls is not int and cls is not bool and issubclass(cls, int):
+            meta = {
+                "__primitive_base__": "int",
+                "__primitive_value__": int.__repr__(obj),
+            }
+        elif cls is not str and issubclass(cls, str):
+            meta = {
+                "__primitive_base__": "str",
+                "__primitive_value__": str.__str__(obj),
+            }
+
+        atom = Atom(id=walker_func._get_id(obj), type=cls.__name__, label=label, meta=meta)
         return [atom], []

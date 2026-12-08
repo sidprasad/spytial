@@ -483,18 +483,17 @@ class CnDDataInstanceBuilder:
     def _get_id(self, obj: Any) -> str:
         """Get or create an ID for an object.
 
-        For primitives, uses value-based lookup to avoid race conditions with memory addresses.
-        For objects, uses memory-based ID with spytial registry fallback.
+        Most primitives use value-based IDs. Other values use object identity
+        with Spytial registry support.
         """
-        # For primitive types, always use value-based ID (no memory address
-        # confusion). Enum members (incl. IntEnum/StrEnum) are excluded: they
-        # are singletons handled by reference, and a value-based ID would
-        # collide with the plain int/str atom carrying the same value.
+        # Enum members and int/str subclass instances use object IDs, so
+        # they can coexist with equal built-in values and with each other.
+        cls = type(obj)
         if isinstance(obj, enum.Enum):
             pass
-        elif isinstance(obj, (int, float, bool)) or obj is None:
+        elif cls is int or cls is bool or isinstance(obj, float) or obj is None:
             return str(obj)
-        elif isinstance(obj, str):
+        elif cls is str:
             # For strings, use quoted representation to distinguish from other IDs
             return f'"{obj}"'
         elif isinstance(obj, complex):
@@ -876,8 +875,12 @@ class CnDDataInstanceBuilder:
             atom = atom_map[atom_id]
             atom_type = atom["type"]
             atom_label = atom["label"]
+            # A scalar subclass can have the same short name as a built-in.
+            builtin_type = (
+                None if atom.get("__primitive_base__") in ("int", "str") else atom_type
+            )
 
-            if atom_type in {
+            if builtin_type in {
                 "str",
                 "int",
                 "float",
@@ -889,7 +892,7 @@ class CnDDataInstanceBuilder:
                 "NotImplementedType",
                 "ellipsis",
             }:
-                obj = self._reify_primitive(atom_type, atom_label)
+                obj = self._reify_primitive(builtin_type, atom_label)
                 reconstructed[atom_id] = obj
                 return obj
 
@@ -925,33 +928,33 @@ class CnDDataInstanceBuilder:
                     reify_atom,
                     register,
                 )
-            elif atom_type == "dict":
+            elif builtin_type == "dict":
                 obj = self._reify_dict(
                     atom_id,
                     relation_tuples.get(atom_id, {}),
                     reify_atom,
                     register,
                 )
-            elif atom_type == "list":
+            elif builtin_type == "list":
                 obj = self._reify_list(
                     atom_id,
                     relation_tuples.get(atom_id, {}),
                     reify_atom,
                     register,
                 )
-            elif atom_type == "tuple":
+            elif builtin_type == "tuple":
                 obj = self._reify_tuple(
                     atom_id, relations_for_atom, reify_atom
                 )
-            elif atom_type in ("set", "frozenset"):
+            elif builtin_type in ("set", "frozenset"):
                 obj = self._reify_set(
                     atom_id,
                     relations_for_atom,
                     reify_atom,
                     register,
-                    frozen=(atom_type == "frozenset"),
+                    frozen=(builtin_type == "frozenset"),
                 )
-            elif atom_type == "range":
+            elif builtin_type == "range":
                 obj = self._reify_range(relations_for_atom, reify_atom)
             else:
                 obj = self._reify_generic_object(
@@ -1196,6 +1199,29 @@ class CnDDataInstanceBuilder:
         step = part("step", 1)
         return range(part("start", 0), part("stop", 0), step if step != 0 else 1)
 
+    def _allocate_instance(self, cls: type, atom: Dict) -> Any:
+        """Allocate an instance without running the class's constructor."""
+        primitive_base = atom.get("__primitive_base__")
+        if primitive_base in ("int", "str"):
+            value = atom.get("__primitive_value__")
+            if not isinstance(value, str):
+                return None
+            if primitive_base == "int":
+                return int.__new__(cls, int(value))
+            return str.__new__(cls, value)
+
+        # Older atoms only contain the display label. Use it when the class
+        # inherits the base formatting that produced the underlying value.
+        if (
+            issubclass(cls, int)
+            and cls.__str__ is int.__str__
+            and cls.__repr__ is int.__repr__
+        ):
+            return int.__new__(cls, int(atom["label"]))
+        if issubclass(cls, str) and cls.__str__ is str.__str__:
+            return str.__new__(cls, atom["label"])
+        return object.__new__(cls)
+
     def _reify_generic_object(
         self, atom: Dict, relations: Dict, reify_atom, register
     ) -> Any:
@@ -1203,22 +1229,18 @@ class CnDDataInstanceBuilder:
 
         Prefers rebuilding the **real** instance: when the atom carries the
         class's importable identity (``__module__`` + ``__qualname__``, recorded
-        by _walk for non-builtins) and that class resolves, allocate it with
-        ``object.__new__`` and populate fields directly — pickle's discipline.
+        by _walk for non-builtins) and that class resolves, use base allocation
+        and populate fields directly.
         This yields a genuine ``cls`` instance, so ``repr`` runs the real
         ``__repr__`` and ``isinstance`` holds; registering the empty instance
         *before* recursing keeps self-loops and back-pointers intact.
 
         Falls back to a structural attribute-bag proxy when the class can't be
         resolved (closure/dynamic class, module not importable) or can't be
-        allocated this way (custom ``__new__`` / C-level state — enums, numpy,
-        ``int``/``str`` subclasses). The proxy preserves attributes and cycles
-        but reprs as ``TypeName(field=value)``.
+        allocated this way (for example, required C-level state). The proxy
+        preserves attributes and cycles and reprs as ``TypeName(field=value)``.
         """
         atom_type = atom["type"]
-
-        if atom_type in {"dict", "list", "tuple", "set"}:
-            raise ValueError(f"Type {atom_type} should be handled by specific method")
 
         def _populate(obj: Any) -> Any:
             for rel_name, target_ids in relations.items():
@@ -1252,9 +1274,9 @@ class CnDDataInstanceBuilder:
             cls = None
         if cls is not None:
             try:
-                obj = object.__new__(cls)
-            except TypeError:
-                obj = None  # custom/unsafe __new__ — fall back to the proxy
+                obj = self._allocate_instance(cls, atom)
+            except (TypeError, ValueError):
+                obj = None  # unavailable allocation or invalid scalar payload
             if obj is not None:
                 register(obj)
                 return _populate(obj)

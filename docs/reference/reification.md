@@ -55,8 +55,8 @@ compare equal to themselves.
 Both conversions can fail, and some successful returns lose information.
 They are not universal inverses over all Python values or all data instances.
 See [Python type coverage](python-types.md) for each standard hierarchy
-category. This page describes the implementation at version 1.13.2,
-source revision `c1a9239`.
+category. The original coverage audit used version 1.13.2 at revision
+`c1a9239`.
 
 ## Reconstruction procedure
 
@@ -201,12 +201,17 @@ until it fails.
 
 Distinct primitives with the same textual identifier are merged before
 reification. Two distinct NaN keys in a dictionary can therefore become one
-key. Subclasses can collide with base values: an `int` subclass holding `7`
-and a plain `7` share an identifier. The first collected atom determines
-the type and label retained for both.
+key. The first collected atom determines the type and label retained for a
+shared identifier.
+
+User-defined `int` and `str` subclasses use object identity. Reification
+uses their recorded scalar value and the base allocator when the class
+resolves. Older atoms that only have a label can also reify when the class
+inherits the base text formatting. The primitive rule captures scalar
+values and omits extra instance attributes.
 
 Reifier dispatch uses the atom's short type name. It does not infer a
-constructor from the stored type hierarchy. Consequently, primitive and
+constructor from the stored type hierarchy. Other primitive subclasses and
 container subclasses usually become proxies. A named tuple is included in
 this limitation. A user class whose name matches a built-in dispatch name
 can also select the wrong reconstruction rule. Custom reifier registrations

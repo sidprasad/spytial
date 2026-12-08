@@ -170,7 +170,8 @@ record collected.
 
 `bytearray` is a primitive leaf for conversion but uses object identity
 because it is mutable. Enum members also use object identity and are handled
-before numeric or string primitives.
+before numeric or string primitives. User-defined `int` and `str` subclasses
+use object identity, with the underlying scalar value recorded in atom metadata.
 
 ## Structural details
 
@@ -300,8 +301,12 @@ Labels are display text. Primitive labels normally use `str(value)`;
 bytes and bytearrays use a bytes literal. Lists use labels such as `list[2]`.
 Other built-in rules can use a variable name, a generated label, or a
 reference name. Labels are not required to be unique or stable across builds.
-For primitives, the label also stores the value parsed by `reify()`; changing
-it can change the reconstructed value.
+For built-in primitives, the label also stores the value parsed by `reify()`.
+For `int` and `str` subclasses, the underlying scalar value is recorded
+separately from the display label. Their top-level atom records add
+`__primitive_base__` (`"int"` or `"str"`) and `__primitive_value__` (decimal
+text or string contents). Type entries still use `id`, `type`, and `label`
+for their atom summaries.
 
 Atoms can also carry metadata for
 [reconstruction](../usage/structured-input.md#reify-directly), such as a
