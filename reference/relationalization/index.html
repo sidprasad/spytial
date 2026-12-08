@@ -1590,8 +1590,7 @@ also map distinct objects to one atom. See
 Automatically assigned identifiers in an ordinary build are local to that
 build; they are not persistent identifiers for stored data.</p>
 <h3 id="primitive-values">Primitive values</h3>
-<p>These built-in types and singletons use identifiers derived from their
-textual value.</p>
+<p>Built-in scalar types and singletons use the following identifier rules.</p>
 <table>
 <thead>
 <tr>
@@ -1601,8 +1600,16 @@ textual value.</p>
 </thead>
 <tbody>
 <tr>
-<td><code>int</code>, <code>float</code>, <code>bool</code>, <code>complex</code>, <code>None</code></td>
+<td><code>int</code>, <code>bool</code>, <code>None</code></td>
 <td><code>str(value)</code></td>
+</tr>
+<tr>
+<td><code>float</code> and <code>complex</code> without NaN</td>
+<td><code>str(value)</code></td>
+</tr>
+<tr>
+<td>Floating-point NaN and complex numbers with a NaN component</td>
+<td>Object identity</td>
 </tr>
 <tr>
 <td><code>str</code></td>
@@ -1623,12 +1630,9 @@ example, two occurrences of the integer <code>7</code> refer to the atom with id
 <code>7</code>. The string <code>"7"</code> has a different identifier, including the double quotes.
 An integer used as a list index shares its atom with the same integer used
 as data.</p>
-<p>This rule is based on the identifier text, not Python equality. The values
-<code>True</code>, <code>1</code>, and <code>1.0</code> have different identifiers. Conversely, the identifier
-does not include the type, so values with the same identifier text can
-collapse to one atom. Distinct floating-point NaN values are one example.
-If atom records have the same identifier, the builder retains the first
-record collected.</p>
+<p>Textual IDs distinguish <code>True</code>, <code>1</code>, and <code>1.0</code>. The builder retains the first
+atom record for each identifier. NaNs use object identity so distinct objects
+with the same display label can remain separate dictionary keys or set members.</p>
 <p><code>bytearray</code> is a primitive leaf for conversion but uses object identity
 because it is mutable. Enum members also use object identity and are handled
 before numeric or string primitives. Subclasses of the built-in scalar types

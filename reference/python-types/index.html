@@ -1379,20 +1379,20 @@ numeric abstract base class does not itself select a numeric relationalizer.</p>
 </tr>
 <tr>
 <td><code>float</code></td>
-<td>One atom; identifier and label use <code>str(x)</code>.</td>
+<td>One atom labeled with <code>str(x)</code>. NaNs use object IDs.</td>
 <td>None.</td>
-<td><strong>Value:</strong> <code>float(label)</code>. Supports infinities, NaN, and signed zero as text. Distinct NaNs can collapse to one atom.</td>
+<td><strong>Value:</strong> <code>float(label)</code>. Supports infinities, NaN, and signed zero as text.</td>
 </tr>
 <tr>
 <td><code>complex</code></td>
-<td>One atom for the whole number.</td>
+<td>One atom for the whole number. A NaN component selects an object ID.</td>
 <td>No separate <code>real</code> or <code>imag</code> relation.</td>
-<td><strong>Value:</strong> <code>complex(label)</code>. NaN components have the same identity limitation.</td>
+<td><strong>Value:</strong> <code>complex(label)</code>.</td>
 </tr>
 </tbody>
 </table>
-<p>Scalar identifiers do not include their types. A subclass can collide with
-its base type's value. Float text does not preserve NaN payload bits. See
+<p>Primitive subclasses use object IDs, as do NaNs. Float text does not preserve
+NaN payload bits. See
 <a href="../reification/#primitive-identity-and-type-names">identity loss</a>.</p>
 <h2 id="sequences-sets-and-mappings">Sequences, sets, and mappings</h2>
 <p>These rows cover hierarchy sections 3.2.5 through 3.2.7. <code>range</code> is included
