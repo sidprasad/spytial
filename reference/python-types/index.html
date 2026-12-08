@@ -1656,7 +1656,7 @@ position through <code>tell()</code>.</p>
 <td>Slice object</td>
 <td>A <code>slice</code> atom and atoms for its three parameters.</td>
 <td><code>start</code>, <code>stop</code>, and <code>step</code>.</td>
-<td><strong>Proxy:</strong> attributes survive, but it cannot be used as a Python slice. There is no slice reifier.</td>
+<td><strong>Value:</strong> constructs a slice from the recovered parameters. The parameters can be arbitrary Python values.</td>
 </tr>
 <tr>
 <td>Raw <code>staticmethod</code> wrapper</td>
@@ -1726,9 +1726,14 @@ that the implementation does not provide.</p>
 <td><strong>Reference</strong> if the member has a verified importable name; otherwise <strong>proxy</strong>. The enum rule takes priority over primitive rules.</td>
 </tr>
 <tr>
-<td>Primitive subclass, such as a user-defined <code>int</code> subclass</td>
-<td>The base primitive rule emits a leaf, but uses the subclass's name as the atom type. Extra attributes are not captured.</td>
-<td>Usually <strong>proxy</strong>: dispatch does not use the base type to reconstruct its value.</td>
+<td>User-defined <code>int</code> or <code>str</code> subclass</td>
+<td>A subclass atom and a built-in atom connected by <code>value</code>.</td>
+<td><strong>Instance</strong> when the recorded class resolves and its base allocator can rebuild it from the scalar. Extra instance attributes are omitted.</td>
+</tr>
+<tr>
+<td>Other primitive subclass</td>
+<td>An atom with the subclass's name as its type.</td>
+<td>Usually <strong>proxy</strong>.</td>
 </tr>
 <tr>
 <td>Container subclass, including a named tuple</td>

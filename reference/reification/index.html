@@ -1512,12 +1512,19 @@ identity.</p>
 have different identifiers. Built-in dictionary and list reifiers retain
 tuple boundaries. The generic object and custom reifier interfaces receive
 a flattened list of targets for each source and relation name.</p>
+<p>The scalar subclass rule reads its <code>value</code> relation by stored identifier
+<code>spytial:scalar-value</code> so it can distinguish it from other <code>value</code> relations.</p>
 <h2 id="three-reconstruction-mechanisms">Three reconstruction mechanisms</h2>
 <h3 id="rebuild-a-value">Rebuild a value</h3>
-<p>Primitives are reconstructed from their labels. Built-in containers are
-reconstructed from <code>idx</code>, <code>kv</code>, <code>contains</code>, or the tuple-position relations.
-Ranges use <code>start</code>, <code>stop</code>, and <code>step</code>. These mechanisms do not require the
-original value to remain alive.</p>
+<p>Built-in primitives are reconstructed from their labels. For <code>int</code> and <code>str</code>
+subclasses, a <code>value</code> relation leads to the built-in scalar. If the subclass
+resolves, the reifier passes that scalar to <code>int.__new__</code> or <code>str.__new__</code>
+with the resolved class. A saved subclass atom without this relation uses
+the generic fallback. Built-in containers use <code>idx</code>, <code>kv</code>, <code>contains</code>, or
+the tuple-position relations.
+Ranges and slices use <code>start</code>, <code>stop</code>, and <code>step</code>. The slice reifier accepts
+the recovered parameters directly, including <code>None</code>. These mechanisms do not
+require the original value to remain alive.</p>
 <p>Primitive labels are therefore part of the stored value, even though they
 also serve as display text. Changing an integer atom's label from <code>"7"</code> to
 <code>"8"</code> changes the integer that <code>reify()</code> returns. Changing its identifier
@@ -1606,12 +1613,11 @@ until it fails.</p>
 <h3 id="primitive-identity-and-type-names">Primitive identity and type names</h3>
 <p>Distinct primitives with the same textual identifier are merged before
 reification. Two distinct NaN keys in a dictionary can therefore become one
-key. Subclasses can collide with base values: an <code>int</code> subclass holding <code>7</code>
-and a plain <code>7</code> share an identifier. The first collected atom determines
-the type and label retained for both.</p>
-<p>Reifier dispatch uses the atom's short type name. It does not infer a
-constructor from the stored type hierarchy. Consequently, primitive and
-container subclasses usually become proxies. A named tuple is included in
+key. Scalar subclass instances use object identity, so they have separate
+atoms from equal built-in values.</p>
+<p>Most reifier dispatch uses the atom's short type name. Primitive subclasses
+without a <code>value</code> rule and container subclasses usually become proxies.
+A named tuple is included in
 this limitation. A user class whose name matches a built-in dispatch name
 can also select the wrong reconstruction rule. Custom reifier registrations
 for unrelated classes with the same short name share one registry key.</p>

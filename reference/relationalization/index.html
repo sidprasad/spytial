@@ -1590,7 +1590,8 @@ also map distinct objects to one atom. See
 Automatically assigned identifiers in an ordinary build are local to that
 build; they are not persistent identifiers for stored data.</p>
 <h3 id="primitive-values">Primitive values</h3>
-<p>Most primitive values use identifiers derived from their textual value:</p>
+<p>These built-in types and singletons use identifiers derived from their
+textual value.</p>
 <table>
 <thead>
 <tr>
@@ -1630,12 +1631,19 @@ If atom records have the same identifier, the builder retains the first
 record collected.</p>
 <p><code>bytearray</code> is a primitive leaf for conversion but uses object identity
 because it is mutable. Enum members also use object identity and are handled
-before numeric or string primitives.</p>
+before numeric or string primitives. Subclasses of the built-in scalar types
+use object identity too, so a subclass instance and a built-in value can
+have the same label and remain separate atoms.</p>
 <h2 id="structural-details">Structural details</h2>
 <p>A list rule also creates an integer atom for each included index. A tuple
 rule records the position in the relation name and creates no index atom.
 A dictionary processes both keys and values through the normal conversion
-rules. A range records its three parameters without enumerating its members.</p>
+rules. A range records its three parameters without enumerating its members.
+An <code>int</code> or <code>str</code> subclass instance has a <code>value</code> tuple from its own atom to
+an ordinary built-in atom for its underlying scalar. This relation has the
+stored identifier <code>spytial:scalar-value</code>, which distinguishes it from a
+user attribute named <code>value</code>. The base value is visible in the datum even if
+the subclass has a custom display label.</p>
 <p>Containers are atoms in their own right. If <code>v.children</code> is a list <code>c</code>, the
 field produces <code>children(a(v), a(c))</code>. Each element of <code>c</code> then produces an
 <code>idx</code> tuple. The field does not directly relate <code>v</code> to the list elements.</p>
