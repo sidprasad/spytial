@@ -146,12 +146,13 @@ build; they are not persistent identifiers for stored data.
 
 ### Primitive values
 
-These built-in types and singletons use identifiers derived from their
-textual value.
+Built-in scalar types and singletons use the following identifier rules.
 
 | Value kind | Identifier rule |
 | --- | --- |
-| `int`, `float`, `bool`, `complex`, `None` | `str(value)` |
+| `int`, `bool`, `None` | `str(value)` |
+| `float` and `complex` without NaN | `str(value)` |
+| Floating-point NaN and complex numbers with a NaN component | Object identity |
 | `str` | The string enclosed in double quotes. |
 | `bytes` | `repr(value)` |
 | `NotImplemented`, `Ellipsis` | `str(value)` |
@@ -162,12 +163,9 @@ example, two occurrences of the integer `7` refer to the atom with identifier
 An integer used as a list index shares its atom with the same integer used
 as data.
 
-This rule is based on the identifier text, not Python equality. The values
-`True`, `1`, and `1.0` have different identifiers. Conversely, the identifier
-does not include the type, so values with the same identifier text can
-collapse to one atom. Distinct floating-point NaN values are one example.
-If atom records have the same identifier, the builder retains the first
-record collected.
+Textual IDs distinguish `True`, `1`, and `1.0`. The builder retains the first
+atom record for each identifier. NaNs use object identity so distinct objects
+with the same display label can remain separate dictionary keys or set members.
 
 `bytearray` is a primitive leaf for conversion but uses object identity
 because it is mutable. Enum members also use object identity and are handled

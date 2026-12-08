@@ -10,7 +10,8 @@ Names, fields, optional single inheritance, ordinary repr field order, and
 dataclass defaults/repr flags vary. Printers depend only on declared fields.
 Class names avoid built-in dispatch names; dunders, name-mangled private
 state, descriptors, custom allocation, arbitrary printers, and cycles are
-outside this generator. NaN dictionary keys remain excluded.
+outside this generator. Dictionary keys use the shared hashable strategy,
+including floating-point and complex NaNs.
 
 Capture returns only JSON and the expected string. Its temporary module is
 then removed. Recovery installs newly created class definitions and invokes

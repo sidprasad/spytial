@@ -492,11 +492,13 @@ class CnDDataInstanceBuilder:
         if cls is bytes:
             # bytes repr starts with b' so it cannot collide with quoted str IDs
             return repr(obj)
+        # NaNs can be distinct dictionary keys despite having the same text.
+        # Use object identity for them, including complex values with NaN parts.
+        if (cls is float or cls is complex) and obj == obj:
+            return str(obj)
         if (
             cls is int
-            or cls is float
             or cls is bool
-            or cls is complex
             or obj is None
             or obj is NotImplemented
             or obj is Ellipsis

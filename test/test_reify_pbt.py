@@ -24,8 +24,8 @@ Scope of the generated values (what the round-trip is *designed* to recover):
 * ``set`` (and ``frozenset``) round-trip to the real type, but a set's ``repr``
   order is not a function of its elements (the hash-table layout depends on
   insertion/resize history), so they are kept out of the ``repr``-stable
-  generator and covered by element recovery instead (see the set property and
-  ``test_reify.py`` for frozensets), not ``repr``-string equality.
+  generator. Element recovery and the NaN identity property cover unordered
+  containers separately.
 * Enum members, functions, classes, and modules reify by *reference* (the
   datum records an importable identity; reify returns the identical object)
   and are covered by direct tests in ``test_reify.py``, not generated here.
@@ -33,11 +33,14 @@ Scope of the generated values (what the round-trip is *designed* to recover):
   Fixed subclass cases are covered in ``test_reify_boundaries.py``.
 """
 
+import json
 from collections import Counter
+
+import pytest
 
 from hypothesis import given, settings, strategies as st
 
-from spytial.provider_system import CnDDataInstanceBuilder
+from spytial.provider_system import CnDDataInstanceBuilder, reify
 
 
 def _roundtrip(value):
@@ -66,21 +69,10 @@ atoms = st.one_of(
 
 # Hashable values usable as dict keys and set elements: primitives, None, and
 # tuples nested arbitrarily over those — DictRelationalizer walks every key, so
-# tuple keys keep their contents. nan is excluded on purpose: as a key it is
-# unlookupable, and because the datum memoizes equal atoms a dict or set holding
-# several *distinct* nan objects cannot round-trip its entry count (two `nan`
-# keys ── repr ── '{nan, nan}' collapse to one shared atom). inf is kept:
-# inf == inf, so it behaves like any ordinary key.
+# tuple keys keep their contents. Include the same float and complex NaNs
+# available as values.
 hashable_atoms = st.recursive(
-    st.one_of(
-        st.none(),
-        st.booleans(),
-        st.integers(),
-        st.floats(allow_nan=False, allow_infinity=True),
-        st.complex_numbers(allow_nan=False, allow_infinity=True),
-        st.text(),
-        st.binary(),
-    ),
+    atoms,
     lambda children: st.lists(children).map(tuple),
     max_leaves=8,
 )
@@ -133,6 +125,28 @@ def test_set_elements_roundtrip(value):
     # two sets with identical elements can repr differently. Compare the
     # multiset of element reprs instead — order-independent, nan-safe.
     assert Counter(map(repr, out)) == Counter(map(repr, value))
+
+
+@pytest.mark.parametrize("scalar_type", [float, complex])
+@settings(max_examples=100, deadline=None)
+@given(values=st.lists(st.integers(-2, 2), min_size=2, max_size=8))
+def test_nan_keys_and_members_preserve_identity(scalar_type, values):
+    keys = [scalar_type(float("nan")) for _ in values]
+    original = (keys, keys[::-1], dict(zip(keys, values)), set(keys), frozenset(keys))
+    builder = CnDDataInstanceBuilder(infer_variable_names=False)
+    saved = json.loads(json.dumps(builder.build_instance(original)))
+
+    restored, aliases, mapping, members, frozen = reify(saved)
+    assert len(restored) == len(aliases) == len(values)
+    assert len({id(key) for key in restored}) == len(values)
+    assert all(type(key) is scalar_type and key != key for key in restored)
+    assert all(left is right for left, right in zip(restored, reversed(aliases)))
+    assert type(mapping) is dict
+    assert type(members) is set
+    assert type(frozen) is frozenset
+    assert len(mapping) == len(members) == len(frozen) == len(values)
+    assert [mapping[key] for key in restored] == values
+    assert all(key in members and key in frozen for key in restored)
 
 
 # ---------------------------------------------------------------------------
