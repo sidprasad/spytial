@@ -1,4 +1,4 @@
-"""Exact repr recovery for bounded, generated class declarations.
+"""Field and repr recovery for bounded, generated class declarations.
 
 Each example defines 1-3 instance classes with 0-4 fields each, plus optional
 base classes. The final class kind is parametrized so ordinary, slotted,
@@ -30,7 +30,7 @@ import pytest
 from hypothesis import given, note, settings, strategies as st
 
 from spytial.provider_system import CnDDataInstanceBuilder, reify
-from test_reify_pbt import atoms, hashable_atoms
+from test_reify_pbt import atoms, hashable_atoms, typed_contents
 
 
 MODULE_NAME = "_spytial_generated_reify_types"
@@ -268,3 +268,13 @@ def test_generated_class_family_repr_roundtrip(root_kind, data):
         assert type(rebuilt) is list
         assert [type(value) for value in rebuilt] == classes
         assert repr(rebuilt) == expected
+        for obj, spec, values in zip(rebuilt, definitions, recipes):
+            for field_spec, recipe in zip(spec.fields, values):
+                # Resolve expected links against this family so a field must
+                # point to the right rebuilt instance, even inside a container.
+                if isinstance(recipe, UseDefault):
+                    value = field_spec.default
+                else:
+                    value = materialize(recipe, rebuilt)
+                actual = getattr(obj, field_spec.name)
+                assert typed_contents(actual) == typed_contents(value)
