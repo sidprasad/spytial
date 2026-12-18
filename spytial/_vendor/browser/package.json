@@ -1,6 +1,6 @@
 {
   "name": "spytial-core",
-  "version": "6.8.4",
+  "version": "6.10.1",
   "description": "A fully client-side application for Spytial.",
   "main": "./dist/browser/spytial-core-complete.global.js",
   "types": "./dist/types/index.d.ts",
